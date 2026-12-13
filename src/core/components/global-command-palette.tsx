@@ -18,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import { startNavProgress, stopNavProgress } from "@/core/lib/nav-progress-bus";
-import { GlassButton } from "@/components/liquid-glass/glass-button";
 import {
   MODAL_BACKDROP_TRANSITION,
   SPRING_SNAPPY,
@@ -290,17 +289,14 @@ export function GlobalCommandPalette() {
           <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-surface border border-border text-[10px] font-bold text-content-muted">
             ESC
           </kbd>
-          <GlassButton
+          <button
             type="button"
-            size="sm"
-            material="tinted"
-            pull={false}
             onClick={() => setOpen(false)}
-            className="!h-8 !w-8 !px-0 rounded-lg bg-surface-soft text-content-muted"
+            className="p-1 rounded-lg hover:bg-surface-raised text-content-muted cursor-pointer shrink-0"
             aria-label="Fechar busca"
           >
             <X className="w-4 h-4" />
-          </GlassButton>
+          </button>
         </div>
 
         <div className="max-h-[55dvh] sm:max-h-[60vh] overflow-y-auto p-2 space-y-1">
@@ -314,18 +310,15 @@ export function GlobalCommandPalette() {
             combinedItems.map((item, idx) => {
               const active = idx === selectedIndex;
               return (
-                <GlassButton
+                <button
                   key={`${item.kind}-${item.id}`}
                   type="button"
-                  size="sm"
-                  material="tinted"
-                  pull={false}
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => handleSelect(item.href)}
-                  className={`!h-auto !min-h-10 w-full !px-3 !py-2 rounded-xl text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
                     active
-                      ? "bg-success-soft text-content"
-                      : "bg-surface text-content hover:bg-app"
+                      ? "bg-success-soft border border-success-border"
+                      : "hover:bg-app border border-transparent"
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -350,7 +343,7 @@ export function GlobalCommandPalette() {
                       ? "BuJo"
                       : "Módulo"}
                   </span>
-                </GlassButton>
+                </button>
               );
             })
           )}

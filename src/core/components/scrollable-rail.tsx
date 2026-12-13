@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { GlassButton } from "@/components/liquid-glass/glass-button";
 
 export interface ScrollableRailProps {
   children: React.ReactNode;
@@ -96,18 +95,15 @@ export function ScrollableRail({
   return (
     <div className={`flex items-center gap-1 min-w-0 ${className}`}>
       {showArrows && canScrollLeft && (
-        <GlassButton
+        <button
           type="button"
-          size="sm"
-          material="tinted"
-          pull={false}
           onClick={() => scrollByDirection(-1)}
           aria-label="Rolar abas para a esquerda"
           title="Rolar abas para a esquerda"
-          className="!h-7 !w-7 !px-0 shrink-0 rounded-md bg-surface-glass text-content-muted hover:text-content shadow-2xs"
+          className="h-7 w-7 shrink-0 rounded-md border border-border bg-surface-glass hover:bg-surface active:bg-surface-raised text-content-muted hover:text-content shadow-2xs flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-        </GlassButton>
+        </button>
       )}
 
       <div className="relative flex-1 min-w-0">
@@ -136,18 +132,15 @@ export function ScrollableRail({
       </div>
 
       {showArrows && canScrollRight && (
-        <GlassButton
+        <button
           type="button"
-          size="sm"
-          material="tinted"
-          pull={false}
           onClick={() => scrollByDirection(1)}
           aria-label="Rolar abas para a direita"
           title="Rolar abas para a direita"
-          className="!h-7 !w-7 !px-0 shrink-0 rounded-md bg-surface-glass text-content-muted hover:text-content shadow-2xs"
+          className="h-7 w-7 shrink-0 rounded-md border border-border bg-surface-glass hover:bg-surface active:bg-surface-raised text-content-muted hover:text-content shadow-2xs flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-        </GlassButton>
+        </button>
       )}
     </div>
   );

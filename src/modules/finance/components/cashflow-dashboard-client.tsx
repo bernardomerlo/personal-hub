@@ -14,6 +14,8 @@ import {
   ArrowRight,
   Sparkles,
   ArrowLeftRight,
+  Sigma,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCashflowStore } from "@/store/use-cashflow-store";
@@ -30,7 +32,19 @@ import {
 } from "@/lib/cashflow-engine";
 import { formatBRL, formatFullDate, formatShortDate } from "@/lib/format";
 import { TopNavbar } from "@/core/components/top-navbar";
-import { EASE_FLUID, TabPill } from "@/core/components/motion-primitives";
+import {
+  EASE_FLUID,
+  SPRING_SNAPPY,
+  TabPill,
+} from "@/core/components/motion-primitives";
+import {
+  applySingleCellToggle,
+  buildContiguousDateRange,
+  computeColumnSelectionSummary,
+  type ColumnSelectionState,
+  type ColumnSelectionSummary,
+  type SelectableColumnType,
+} from "./column-selection-utils";
 import { FinanceSubBar } from "./finance-sub-bar";
 import { LaunchModal } from "./launch-modal";
 import { DayDetailDrawer } from "./day-detail-drawer";
@@ -96,6 +110,43 @@ function getFieldMeta(colType: FieldColumnType) {
   }
 }
 
+function getSelectableColumnMeta(colType: SelectableColumnType) {
+  switch (colType) {
+    case "income":
+      return {
+        label: "Entrada",
+        badgeBg: "bg-success-soft text-success border-success-border",
+        selectedCellClass:
+          "bg-success-soft/85 ring-2 ring-inset ring-brand-strong-bg font-bold text-[#0d3b10]",
+        sumTextClass: "text-success",
+      };
+    case "expense_fixed":
+      return {
+        label: "Saída",
+        badgeBg: "bg-danger-soft text-danger border-danger-border",
+        selectedCellClass:
+          "bg-danger-soft/85 ring-2 ring-inset ring-[#9e1c1c] font-bold text-[#5f0f0f]",
+        sumTextClass: "text-danger",
+      };
+    case "expense_daily":
+      return {
+        label: "Diário",
+        badgeBg: "bg-warning-soft text-warning border-warning-border",
+        selectedCellClass:
+          "bg-[#ffe69c]/80 ring-2 ring-inset ring-[#b27d00] font-bold text-[#4d3600]",
+        sumTextClass: "text-warning",
+      };
+    case "balance":
+      return {
+        label: "Saldo",
+        badgeBg: "bg-info-soft text-info border-info-border",
+        selectedCellClass:
+          "ring-2 ring-inset ring-info brightness-95 font-extrabold",
+        sumTextClass: "text-info",
+      };
+  }
+}
+
 interface CashflowDashboardClientProps {
   initialData: {
     settings: CashflowSettings;
@@ -142,6 +193,19 @@ export function CashflowDashboardClient({ initialData }: CashflowDashboardClient
   } | null>(null);
   const [hoveredDayState, setHoveredDayState] =
     useState<DayPreviewHoverState | null>(null);
+  const [columnSelection, setColumnSelection] =
+    useState<ColumnSelectionState | null>(null);
+  const [isMiddleDragging, setIsMiddleDragging] = useState(false);
+
+  const middleDragSessionRef = useRef<{
+    yearMonth: string;
+    colType: SelectableColumnType;
+    anchorDate: string;
+    currentDate: string;
+    hasDragged: boolean;
+    orderedDates: string[];
+    shiftKey: boolean;
+  } | null>(null);
 
   const emptyDragImgRef = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
@@ -322,6 +386,105 @@ export function CashflowDashboardClient({ initialData }: CashflowDashboardClient
     ? projection.allDaysMap[hoveredDayState.date] || null
     : null;
 
+  const monthOrderedDatesMap = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const m of projection.months) {
+      map[m.yearMonth] = m.days.map((d) => d.date);
+    }
+    return map;
+  }, [projection.months]);
+
+  useEffect(() => {
+    if (
+      columnSelection &&
+      !visibleYearMonths.includes(columnSelection.yearMonth)
+    ) {
+      setColumnSelection(null);
+    }
+  }, [columnSelection, visibleYearMonths]);
+
+  useEffect(() => {
+    const handleWindowMouseUp = (e: MouseEvent) => {
+      const session = middleDragSessionRef.current;
+      if (!session) return;
+      if (e.button !== 1 && e.button !== 0) return;
+
+      if (!session.hasDragged) {
+        setColumnSelection((prev) =>
+          applySingleCellToggle(prev, {
+            yearMonth: session.yearMonth,
+            colType: session.colType,
+            date: session.anchorDate,
+            orderedDates: session.orderedDates,
+            shiftKey: session.shiftKey,
+          })
+        );
+      }
+
+      middleDragSessionRef.current = null;
+      setIsMiddleDragging(false);
+    };
+
+    const handleWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        middleDragSessionRef.current = null;
+        setIsMiddleDragging(false);
+        setColumnSelection(null);
+      }
+    };
+
+    window.addEventListener("mouseup", handleWindowMouseUp);
+    window.addEventListener("keydown", handleWindowKeyDown);
+    return () => {
+      window.removeEventListener("mouseup", handleWindowMouseUp);
+      window.removeEventListener("keydown", handleWindowKeyDown);
+    };
+  }, []);
+
+  function handleMiddleMouseDownCell(
+    yearMonth: string,
+    colType: SelectableColumnType,
+    date: string,
+    shiftKey: boolean
+  ) {
+    setHoveredDayState(null);
+    middleDragSessionRef.current = {
+      yearMonth,
+      colType,
+      anchorDate: date,
+      currentDate: date,
+      hasDragged: false,
+      orderedDates: monthOrderedDatesMap[yearMonth] ?? [],
+      shiftKey,
+    };
+    setIsMiddleDragging(true);
+  }
+
+  function handleMiddleDragHoverRow(yearMonth: string, date: string) {
+    const session = middleDragSessionRef.current;
+    if (!session || session.yearMonth !== yearMonth) return;
+    if (session.currentDate === date) return;
+
+    session.currentDate = date;
+    session.hasDragged = true;
+    const range = buildContiguousDateRange(
+      session.orderedDates,
+      session.anchorDate,
+      date
+    );
+    setColumnSelection({
+      yearMonth: session.yearMonth,
+      colType: session.colType,
+      dates: range,
+      anchorDate: session.anchorDate,
+    });
+  }
+
+  const selectionSummary = useMemo(
+    () => computeColumnSelectionSummary(columnSelection, projection.allDaysMap),
+    [columnSelection, projection.allDaysMap]
+  );
+
   return (
     <div className="min-h-dvh lg:h-dvh lg:overflow-hidden overflow-x-clip flex flex-col bg-app text-content">
       <TopNavbar />
@@ -349,47 +512,70 @@ export function CashflowDashboardClient({ initialData }: CashflowDashboardClient
           className="flex-1 min-h-0 bg-surface rounded-lg border border-border shadow-2xs grid grid-cols-3 divide-x divide-[#cfd8d2] overflow-hidden"
           onMouseLeave={() => setHoveredDayState(null)}
         >
-          {projection.months.map((monthCol) => (
-            <DesktopMonthColumn
-              key={monthCol.yearMonth}
-              column={monthCol}
-              draggedCell={draggedCell}
-              dragTarget={dragTarget}
-              recentlyDropped={recentlyDropped}
-              emptyDragCanvas={emptyDragImgRef.current}
-              onDragStartCell={(info, clientX, clientY) => {
-                setHoveredDayState(null);
-                setDraggedCell(info);
-                setDragCursor({ x: clientX, y: clientY });
-              }}
-              onDragOverTarget={(target, clientX, clientY) => {
-                setDragTarget(target);
-                setDragCursor({ x: clientX, y: clientY });
-              }}
-              onDragEndCell={() => {
-                setDraggedCell(null);
-                setDragTarget(null);
-                setDragCursor(null);
-              }}
-              onDropOnTarget={(info, targetDate, targetColType) =>
-                handleDropCell(info, targetDate, targetColType)
-              }
-              onHoverDay={setHoveredDayState}
-              onSelectCell={(dateIso, colType) => {
-                setHoveredDayState(null);
-                setSelectedDayForDetail(dateIso, colType);
-              }}
-            />
-          ))}
+          {projection.months.map((monthCol) => {
+            const isSelectedMonth =
+              columnSelection?.yearMonth === monthCol.yearMonth;
+            return (
+              <DesktopMonthColumn
+                key={monthCol.yearMonth}
+                column={monthCol}
+                draggedCell={draggedCell}
+                dragTarget={dragTarget}
+                recentlyDropped={recentlyDropped}
+                emptyDragCanvas={emptyDragImgRef.current}
+                selectedColType={
+                  isSelectedMonth ? columnSelection.colType : null
+                }
+                selectedDatesSet={
+                  isSelectedMonth ? new Set(columnSelection.dates) : null
+                }
+                isMiddleDragging={isMiddleDragging}
+                onMiddleMouseDownCell={handleMiddleMouseDownCell}
+                onMiddleDragHoverRow={handleMiddleDragHoverRow}
+                onDragStartCell={(info, clientX, clientY) => {
+                  setHoveredDayState(null);
+                  setDraggedCell(info);
+                  setDragCursor({ x: clientX, y: clientY });
+                }}
+                onDragOverTarget={(target, clientX, clientY) => {
+                  setDragTarget(target);
+                  setDragCursor({ x: clientX, y: clientY });
+                }}
+                onDragEndCell={() => {
+                  setDraggedCell(null);
+                  setDragTarget(null);
+                  setDragCursor(null);
+                }}
+                onDropOnTarget={(info, targetDate, targetColType) =>
+                  handleDropCell(info, targetDate, targetColType)
+                }
+                onHoverDay={setHoveredDayState}
+                onSelectCell={(dateIso, colType) => {
+                  setHoveredDayState(null);
+                  setSelectedDayForDetail(dateIso, colType);
+                }}
+              />
+            );
+          })}
         </div>
 
         {/* Floating Day Transactions Hover Preview */}
         <AnimatePresence>
-          {!draggedCell && hoveredDayRow && hoveredDayState && (
+          {!draggedCell && !isMiddleDragging && hoveredDayRow && hoveredDayState && (
             <DayTransactionsHoverPreview
               dayRow={hoveredDayRow}
               anchorRect={hoveredDayState.rect}
               scope={hoveredDayState.scope}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Floating Bottom-Right Column Selection Sum */}
+        <AnimatePresence>
+          {selectionSummary && (
+            <FloatingSelectionSumCard
+              summary={selectionSummary}
+              onClear={() => setColumnSelection(null)}
             />
           )}
         </AnimatePresence>
@@ -833,6 +1019,70 @@ function FloatingDragPreviewCard({
   );
 }
 
+interface FloatingSelectionSumCardProps {
+  summary: ColumnSelectionSummary;
+  onClear: () => void;
+}
+
+function FloatingSelectionSumCard({
+  summary,
+  onClear,
+}: FloatingSelectionSumCardProps) {
+  const meta = getSelectableColumnMeta(summary.colType);
+
+  return (
+    <motion.aside
+      key="column-selection-sum-card"
+      aria-label="Soma da seleção na coluna"
+      initial={{ opacity: 0, y: 14, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 14, scale: 0.96 }}
+      transition={SPRING_SNAPPY}
+      className="fixed bottom-3 right-3 z-40 min-w-[230px] max-w-[320px] bg-surface/95 backdrop-blur-md rounded-xl border border-border shadow-xl px-3 py-2.5 text-xs tabular-nums select-none"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span
+            className={`px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase shrink-0 ${meta.badgeBg}`}
+          >
+            {meta.label}
+          </span>
+          <span className="text-[11px] font-semibold text-content-muted truncate">
+            {summary.count} {summary.count === 1 ? "linha" : "linhas"}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label="Limpar seleção"
+          title="Limpar seleção (Esc)"
+          className="w-6 h-6 rounded-md text-content-muted hover:text-content hover:bg-surface-raised flex items-center justify-center cursor-pointer transition-colors shrink-0"
+        >
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="mt-1.5 flex items-baseline justify-between gap-3">
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-content-muted">
+          <Sigma className="w-3.5 h-3.5 text-brand shrink-0" aria-hidden="true" />
+          <span>Soma:</span>
+        </span>
+        <span className={`text-base font-extrabold ${meta.sumTextClass}`}>
+          {formatBRL(summary.sum)}
+        </span>
+      </div>
+
+      {summary.count > 1 && (
+        <div className="mt-1 pt-1 border-t border-border-soft flex items-center justify-between text-[10.5px] text-content-muted">
+          <span>Média: {formatBRL(summary.average)}</span>
+          <span className="text-[10px] text-content-subtle">Esc p/ limpar</span>
+        </div>
+      )}
+    </motion.aside>
+  );
+}
+
 interface DesktopMonthColumnProps {
   column: ComputedMonthColumn;
   draggedCell: DraggedCellInfo | null;
@@ -843,6 +1093,16 @@ interface DesktopMonthColumnProps {
     key: number;
   } | null;
   emptyDragCanvas: HTMLCanvasElement | null;
+  selectedColType: SelectableColumnType | null;
+  selectedDatesSet: Set<string> | null;
+  isMiddleDragging: boolean;
+  onMiddleMouseDownCell: (
+    yearMonth: string,
+    colType: SelectableColumnType,
+    date: string,
+    shiftKey: boolean
+  ) => void;
+  onMiddleDragHoverRow: (yearMonth: string, date: string) => void;
   onDragStartCell: (
     info: DraggedCellInfo,
     clientX: number,
@@ -869,6 +1129,11 @@ function DesktopMonthColumn({
   dragTarget,
   recentlyDropped,
   emptyDragCanvas,
+  selectedColType,
+  selectedDatesSet,
+  isMiddleDragging,
+  onMiddleMouseDownCell,
+  onMiddleDragHoverRow,
   onDragStartCell,
   onDragOverTarget,
   onDragEndCell,
@@ -1000,14 +1265,43 @@ function DesktopMonthColumn({
                   day,
                   e.currentTarget,
                   scope,
-                  Boolean(draggedCell)
+                  Boolean(draggedCell || isMiddleDragging)
                 )
               );
             };
 
+          const isRowSelectedForCol = (col: SelectableColumnType) =>
+            selectedColType === col && Boolean(selectedDatesSet?.has(day.date));
+
+          const handleMiddleMouseDown =
+            (col: SelectableColumnType) =>
+            (e: React.MouseEvent<HTMLElement>) => {
+              if (e.button === 1) {
+                e.preventDefault();
+                e.stopPropagation();
+                onMiddleMouseDownCell(
+                  column.yearMonth,
+                  col,
+                  day.date,
+                  e.shiftKey
+                );
+              }
+            };
+
+          const handleAuxClick = (e: React.MouseEvent<HTMLElement>) => {
+            if (e.button === 1) {
+              e.preventDefault();
+            }
+          };
+
           return (
             <div
               key={day.date}
+              onMouseEnter={() => {
+                if (isMiddleDragging) {
+                  onMiddleDragHoverRow(column.yearMonth, day.date);
+                }
+              }}
               onMouseLeave={() => onHoverDay(null)}
               className="grid grid-cols-12 items-stretch text-[11.5px] leading-none tabular-nums select-none transition-colors duration-150"
             >
@@ -1058,6 +1352,8 @@ function DesktopMonthColumn({
                   }}
                   transition={{ type: "spring", stiffness: 450, damping: 18 }}
                   draggable={day.incomeTotal > 0}
+                  onMouseDown={handleMiddleMouseDown("income")}
+                  onAuxClick={handleAuxClick}
                   onMouseEnter={handleCellMouseEnter("income")}
                   onDragStart={(e) =>
                     day.incomeTotal > 0 &&
@@ -1076,8 +1372,8 @@ function DesktopMonthColumn({
                   onClick={() => onSelectCell(day.date, "income")}
                   title={
                     day.incomeTotal > 0
-                      ? "Arraste para outra data ou para Saída/Diário (clique para editar)"
-                      : "Clique para lançar ou solte um valor aqui para converter em Entrada"
+                      ? "Arraste para outra data ou para Saída/Diário (clique para editar, botão do scroll para somar)"
+                      : "Clique para lançar ou botão do scroll para selecionar"
                   }
                   className={`col-span-2 text-center truncate flex items-center justify-center px-1 transition-all duration-150 ${
                     day.incomeTotal > 0
@@ -1090,6 +1386,8 @@ function DesktopMonthColumn({
                       ? getFieldMeta("income").targetCellClass
                       : isRecentlyDroppedCol("income")
                       ? getFieldMeta("income").pulseBg
+                      : isRowSelectedForCol("income")
+                      ? getSelectableColumnMeta("income").selectedCellClass
                       : isSourceDay && draggedCell
                       ? "ring-1 ring-inset ring-dashed ring-brand-strong-bg/35"
                       : ""
@@ -1121,6 +1419,8 @@ function DesktopMonthColumn({
                   }}
                   transition={{ type: "spring", stiffness: 450, damping: 18 }}
                   draggable={day.fixedExpenseTotal > 0}
+                  onMouseDown={handleMiddleMouseDown("expense_fixed")}
+                  onAuxClick={handleAuxClick}
                   onMouseEnter={handleCellMouseEnter("expense_fixed")}
                   onDragStart={(e) =>
                     day.fixedExpenseTotal > 0 &&
@@ -1141,8 +1441,8 @@ function DesktopMonthColumn({
                   onClick={() => onSelectCell(day.date, "expense_fixed")}
                   title={
                     day.fixedExpenseTotal > 0
-                      ? "Arraste para outra data ou para Diário/Entrada (clique para editar)"
-                      : "Clique para lançar ou solte um valor aqui para converter em Saída"
+                      ? "Arraste para outra data ou para Diário/Entrada (clique para editar, botão do scroll para somar)"
+                      : "Clique para lançar ou botão do scroll para selecionar"
                   }
                   className={`col-span-2 text-center truncate flex items-center justify-center px-1 transition-all duration-150 ${
                     day.fixedExpenseTotal > 0
@@ -1155,6 +1455,8 @@ function DesktopMonthColumn({
                       ? getFieldMeta("expense_fixed").targetCellClass
                       : isRecentlyDroppedCol("expense_fixed")
                       ? getFieldMeta("expense_fixed").pulseBg
+                      : isRowSelectedForCol("expense_fixed")
+                      ? getSelectableColumnMeta("expense_fixed").selectedCellClass
                       : isSourceDay && draggedCell
                       ? "ring-1 ring-inset ring-dashed ring-[#9e1c1c]/35"
                       : ""
@@ -1196,6 +1498,8 @@ function DesktopMonthColumn({
                   }}
                   transition={{ type: "spring", stiffness: 450, damping: 18 }}
                   draggable={day.dailyAmount > 0}
+                  onMouseDown={handleMiddleMouseDown("expense_daily")}
+                  onAuxClick={handleAuxClick}
                   onMouseEnter={handleCellMouseEnter("expense_daily")}
                   onDragStart={(e) =>
                     day.dailyAmount > 0 &&
@@ -1216,8 +1520,8 @@ function DesktopMonthColumn({
                   onClick={() => onSelectCell(day.date, "expense_daily")}
                   title={
                     day.dailyAmount > 0
-                      ? "Arraste para outra data ou para Saída/Entrada (clique para editar)"
-                      : "Clique para lançar ou solte um valor aqui para converter em Diário"
+                      ? "Arraste para outra data ou para Saída/Entrada (clique para editar, botão do scroll para somar)"
+                      : "Clique para lançar ou botão do scroll para selecionar"
                   }
                   className={`col-span-2 text-center truncate flex items-center justify-center px-1 transition-all duration-150 ${
                     day.dailyAmount > 0
@@ -1230,6 +1534,8 @@ function DesktopMonthColumn({
                       ? getFieldMeta("expense_daily").targetCellClass
                       : isRecentlyDroppedCol("expense_daily")
                       ? getFieldMeta("expense_daily").pulseBg
+                      : isRowSelectedForCol("expense_daily")
+                      ? getSelectableColumnMeta("expense_daily").selectedCellClass
                       : isSourceDay && draggedCell
                       ? "ring-1 ring-inset ring-dashed ring-[#b27d00]/35"
                       : ""
@@ -1253,6 +1559,8 @@ function DesktopMonthColumn({
 
               {/* Saldo (cols 10-12) */}
               <div
+                onMouseDown={handleMiddleMouseDown("balance")}
+                onAuxClick={handleAuxClick}
                 onMouseEnter={handleCellMouseEnter("balance")}
                 onDragOver={(e) =>
                   draggedCell &&
@@ -1263,7 +1571,13 @@ function DesktopMonthColumn({
                   handleCellDrop(e, day.date, draggedCell.colType)
                 }
                 onClick={() => onSelectCell(day.date, "expense_daily")}
-                className={`col-span-3 flex items-center justify-center font-semibold px-1 truncate cursor-pointer hover:brightness-95 transition-colors duration-150 ${day.liquidity.bgClass}`}
+                className={`col-span-3 flex items-center justify-center font-semibold px-1 truncate cursor-pointer hover:brightness-95 transition-colors duration-150 ${
+                  day.liquidity.bgClass
+                } ${
+                  isRowSelectedForCol("balance")
+                    ? getSelectableColumnMeta("balance").selectedCellClass
+                    : ""
+                }`}
               >
                 {formatBRL(day.projectedBalance)}
               </div>
