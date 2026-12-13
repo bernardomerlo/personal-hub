@@ -1370,11 +1370,6 @@ function DesktopMonthColumn({
                   onDrop={(e) => handleCellDrop(e, day.date, "income")}
                   onDragEnd={onDragEndCell}
                   onClick={() => onSelectCell(day.date, "income")}
-                  title={
-                    day.incomeTotal > 0
-                      ? "Arraste para outra data ou para Saída/Diário (clique para editar, botão do scroll para somar)"
-                      : "Clique para lançar ou botão do scroll para selecionar"
-                  }
                   className={`col-span-2 text-center truncate flex items-center justify-center px-1 transition-all duration-150 ${
                     day.incomeTotal > 0
                       ? "cursor-grab active:cursor-grabbing hover:bg-brand-strong-bg/10"
@@ -1439,11 +1434,6 @@ function DesktopMonthColumn({
                   onDrop={(e) => handleCellDrop(e, day.date, "expense_fixed")}
                   onDragEnd={onDragEndCell}
                   onClick={() => onSelectCell(day.date, "expense_fixed")}
-                  title={
-                    day.fixedExpenseTotal > 0
-                      ? "Arraste para outra data ou para Diário/Entrada (clique para editar, botão do scroll para somar)"
-                      : "Clique para lançar ou botão do scroll para selecionar"
-                  }
                   className={`col-span-2 text-center truncate flex items-center justify-center px-1 transition-all duration-150 ${
                     day.fixedExpenseTotal > 0
                       ? "cursor-grab active:cursor-grabbing hover:bg-[#9e1c1c]/10"
@@ -1518,11 +1508,6 @@ function DesktopMonthColumn({
                   onDrop={(e) => handleCellDrop(e, day.date, "expense_daily")}
                   onDragEnd={onDragEndCell}
                   onClick={() => onSelectCell(day.date, "expense_daily")}
-                  title={
-                    day.dailyAmount > 0
-                      ? "Arraste para outra data ou para Saída/Entrada (clique para editar, botão do scroll para somar)"
-                      : "Clique para lançar ou botão do scroll para selecionar"
-                  }
                   className={`col-span-2 text-center truncate flex items-center justify-center px-1 transition-all duration-150 ${
                     day.dailyAmount > 0
                       ? "cursor-grab active:cursor-grabbing hover:bg-[#7c5800]/10"

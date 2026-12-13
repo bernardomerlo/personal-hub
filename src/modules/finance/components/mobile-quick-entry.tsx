@@ -34,6 +34,11 @@ import {
   formatShortDate,
 } from "@/lib/format";
 import {
+  formatBankCurrencyFromNumber,
+  parseBankCurrencyInput,
+} from "@/lib/currency-input";
+import { BankCurrencyInput } from "./bank-currency-input";
+import {
   createRealTransactionAction,
   createTagAction,
   deleteTransactionAction,
@@ -127,17 +132,15 @@ export function MobileQuickEntry({
     }
   }
 
-  const parsedAmount = useMemo(() => {
-    const cleaned = amountStr.replace(/[^\d,.-]/g, "").replace(",", ".");
-    const val = parseFloat(cleaned);
-    return isNaN(val) || val < 0 ? 0 : val;
-  }, [amountStr]);
+  const parsedAmount = useMemo(
+    () => parseBankCurrencyInput(amountStr),
+    [amountStr]
+  );
 
-  const parsedEditAmount = useMemo(() => {
-    const cleaned = editAmountStr.replace(/[^\d,.-]/g, "").replace(",", ".");
-    const val = parseFloat(cleaned);
-    return isNaN(val) || val < 0 ? 0 : val;
-  }, [editAmountStr]);
+  const parsedEditAmount = useMemo(
+    () => parseBankCurrencyInput(editAmountStr),
+    [editAmountStr]
+  );
 
   const hasAmountInput = amountStr.trim().length > 0;
   const selectedDayRow = allDaysMap[date] ?? null;
@@ -218,7 +221,7 @@ export function MobileQuickEntry({
   function startInlineEdit(item: DayLineItem) {
     setEditingItemId(item.id);
     setEditType(item.type);
-    setEditAmountStr(String(item.amount).replace(".", ","));
+    setEditAmountStr(formatBankCurrencyFromNumber(item.amount));
     const isDefaultLabel =
       item.title === "Saída" ||
       item.title === "Entrada" ||
@@ -381,13 +384,11 @@ export function MobileQuickEntry({
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex-1 min-w-0 flex items-center rounded-xl border border-border focus-within:border-brand bg-surface-soft focus-within:bg-surface px-3 h-12">
             <span className="text-sm font-bold text-content-muted mr-1.5 shrink-0">R$</span>
-            <input
+            <BankCurrencyInput
               ref={amountInputRef}
-              type="text"
-              inputMode="decimal"
               placeholder="0,00"
               value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
+              onValueChange={setAmountStr}
               className="w-full min-w-0 bg-transparent text-xl font-bold text-content tabular-nums focus:outline-none"
             />
             {hasAmountInput && (
@@ -638,13 +639,11 @@ export function MobileQuickEntry({
                         </div>
 
                         <div className="grid grid-cols-2 gap-1.5">
-                          <input
-                            type="text"
-                            inputMode="decimal"
+                          <BankCurrencyInput
                             autoFocus
                             value={editAmountStr}
-                            onChange={(e) => setEditAmountStr(e.target.value)}
-                            placeholder="Valor (R$)"
+                            onValueChange={setEditAmountStr}
+                            placeholder="0,00"
                             className="w-full min-w-0 h-9 px-2.5 rounded-lg border border-brand bg-surface text-right text-sm font-bold"
                           />
                           <input

@@ -31,6 +31,11 @@ import {
 } from "@/lib/cashflow-engine";
 import { CATEGORIES, formatBRL, formatFullDate } from "@/lib/format";
 import {
+  formatBankCurrencyFromNumber,
+  parseBankCurrencyInput,
+} from "@/lib/currency-input";
+import { BankCurrencyInput } from "./bank-currency-input";
+import {
   createRealTransactionAction,
   createTagAction,
   deleteTransactionAction,
@@ -199,17 +204,15 @@ export function LaunchModal({ currentEndOfMonthBalance }: LaunchModalProps) {
 
   const isFutureDate = date > settings.referenceToday;
 
-  const parsedAmount = useMemo(() => {
-    const cleaned = amountStr.replace(/[^\d,.-]/g, "").replace(",", ".");
-    const val = parseFloat(cleaned);
-    return isNaN(val) || val < 0 ? 0 : val;
-  }, [amountStr]);
+  const parsedAmount = useMemo(
+    () => parseBankCurrencyInput(amountStr),
+    [amountStr]
+  );
 
-  const parsedEditAmount = useMemo(() => {
-    const cleaned = editAmountStr.replace(/[^\d,.-]/g, "").replace(",", ".");
-    const val = parseFloat(cleaned);
-    return isNaN(val) || val < 0 ? 0 : val;
-  }, [editAmountStr]);
+  const parsedEditAmount = useMemo(
+    () => parseBankCurrencyInput(editAmountStr),
+    [editAmountStr]
+  );
 
   const installmentDates = useMemo(() => {
     if (paymentMethod !== "credit_card" || txType !== "expense_fixed") {
@@ -279,7 +282,7 @@ export function LaunchModal({ currentEndOfMonthBalance }: LaunchModalProps) {
   function startInlineEdit(tx: TransactionRecord) {
     setEditingTxId(tx.id);
     setEditType(tx.type);
-    setEditAmountStr(String(tx.amount).replace(".", ","));
+    setEditAmountStr(formatBankCurrencyFromNumber(tx.amount));
     setEditDescription(tx.description || "");
     setEditCategory(tx.category || "");
     setEditPaymentMethod(tx.paymentMethod || "cash");
@@ -597,14 +600,10 @@ export function LaunchModal({ currentEndOfMonthBalance }: LaunchModalProps) {
                                 <label className="block text-[10px] font-bold text-brand uppercase mb-0.5">
                                   Valor (R$)
                                 </label>
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
+                                <BankCurrencyInput
                                   autoFocus
                                   value={editAmountStr}
-                                  onChange={(e) =>
-                                    setEditAmountStr(e.target.value)
-                                  }
+                                  onValueChange={setEditAmountStr}
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter") {
                                       e.preventDefault();
@@ -1010,15 +1009,13 @@ export function LaunchModal({ currentEndOfMonthBalance }: LaunchModalProps) {
                   >
                     Valor (R$) *
                   </label>
-                  <input
+                  <BankCurrencyInput
                     id="launch-amount"
-                    type="text"
-                    inputMode="decimal"
                     required
                     autoFocus={!editingTxId}
                     placeholder="0,00"
                     value={amountStr}
-                    onChange={(e) => setAmountStr(e.target.value)}
+                    onValueChange={setAmountStr}
                     className="w-full h-10 px-3 rounded-lg border border-border bg-surface text-right text-base font-bold text-content focus:outline-none focus:ring-2 focus:ring-brand"
                   />
                 </div>

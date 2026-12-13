@@ -28,6 +28,11 @@ import {
   deleteTagAction,
 } from "@/app/actions";
 import { CATEGORIES, formatBRL, formatFullDate } from "@/lib/format";
+import {
+  formatBankCurrencyFromNumber,
+  parseBankCurrencyInput,
+} from "@/lib/currency-input";
+import { BankCurrencyInput } from "./bank-currency-input";
 
 export function SettingsAndRecurringModals() {
   const {
@@ -81,9 +86,13 @@ export function SettingsAndRecurringModals() {
     }
   }
 
-  const [initialBalance, setInitialBalance] = useState(String(settings.initialBalance));
+  const [initialBalance, setInitialBalance] = useState(() =>
+    formatBankCurrencyFromNumber(settings.initialBalance)
+  );
   const [initialBalanceDate, setInitialBalanceDate] = useState(settings.initialBalanceDate);
-  const [dailyTarget, setDailyTarget] = useState(String(settings.dailySpendingTarget));
+  const [dailyTarget, setDailyTarget] = useState(() =>
+    formatBankCurrencyFromNumber(settings.dailySpendingTarget)
+  );
   const [closingDay, setClosingDay] = useState(String(settings.creditCardClosingDay));
   const [dueDay, setDueDay] = useState(String(settings.creditCardDueDay));
   const [isSavingSettings, setIsSavingSettings] = useState(false);
@@ -101,9 +110,9 @@ export function SettingsAndRecurringModals() {
   const [confirmBulkDeleteRec, setConfirmBulkDeleteRec] = useState(false);
 
   useEffect(() => {
-    setInitialBalance(String(settings.initialBalance));
+    setInitialBalance(formatBankCurrencyFromNumber(settings.initialBalance));
     setInitialBalanceDate(settings.initialBalanceDate);
-    setDailyTarget(String(settings.dailySpendingTarget));
+    setDailyTarget(formatBankCurrencyFromNumber(settings.dailySpendingTarget));
     setClosingDay(String(settings.creditCardClosingDay));
     setDueDay(String(settings.creditCardDueDay));
   }, [settings, isSettingsModalOpen]);
@@ -113,9 +122,12 @@ export function SettingsAndRecurringModals() {
     setIsSavingSettings(true);
     try {
       await updateSettingsAction({
-        initialBalance: parseFloat(initialBalance.replace(",", ".")) || 0,
+        initialBalance: parseBankCurrencyInput(initialBalance, {
+          allowNegative: true,
+        }),
         initialBalanceDate,
-        dailySpendingTarget: parseFloat(dailyTarget.replace(",", ".")) || 50,
+        dailySpendingTarget:
+          parseBankCurrencyInput(dailyTarget) || 50,
         creditCardClosingDay: Math.min(31, Math.max(1, parseInt(closingDay) || 20)),
         creditCardDueDay: Math.min(31, Math.max(1, parseInt(dueDay) || 27)),
       });
@@ -133,8 +145,8 @@ export function SettingsAndRecurringModals() {
 
   async function handleAddRecurring(e: React.FormEvent) {
     e.preventDefault();
-    const amt = parseFloat(recAmount.replace(",", "."));
-    if (!recTitle.trim() || isNaN(amt) || amt <= 0) {
+    const amt = parseBankCurrencyInput(recAmount);
+    if (!recTitle.trim() || amt <= 0) {
       toast.error("Preencha descrição e valor.");
       return;
     }
@@ -254,13 +266,12 @@ export function SettingsAndRecurringModals() {
                     <label className="block font-semibold text-content-muted mb-1">
                       Saldo Inicial (R$)
                     </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <BankCurrencyInput
                       required
+                      allowNegative
                       value={initialBalance}
-                      onChange={(e) => setInitialBalance(e.target.value)}
-                      className="w-full min-w-0 h-11 lg:h-9 px-2.5 rounded-lg border border-border text-base lg:text-xs font-bold"
+                      onValueChange={setInitialBalance}
+                      className="w-full min-w-0 h-11 lg:h-9 px-2.5 rounded-lg border border-border text-base lg:text-xs font-bold text-right"
                     />
                   </div>
                   <div className="min-w-0">
@@ -282,13 +293,11 @@ export function SettingsAndRecurringModals() {
                     <label className="block font-semibold text-content-muted mb-1">
                       Meta Diária (R$)
                     </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <BankCurrencyInput
                       required
                       value={dailyTarget}
-                      onChange={(e) => setDailyTarget(e.target.value)}
-                      className="w-full h-11 lg:h-9 px-2.5 rounded-lg border border-border text-base lg:text-xs font-bold text-brand"
+                      onValueChange={setDailyTarget}
+                      className="w-full h-11 lg:h-9 px-2.5 rounded-lg border border-border text-base lg:text-xs font-bold text-brand text-right"
                     />
                   </div>
                   <div>
@@ -478,14 +487,12 @@ export function SettingsAndRecurringModals() {
                       />
                     </div>
                     <div>
-                      <input
-                        type="text"
-                        inputMode="decimal"
+                      <BankCurrencyInput
                         required
-                        placeholder="Valor (R$)"
+                        placeholder="0,00"
                         value={recAmount}
-                        onChange={(e) => setRecAmount(e.target.value)}
-                        className="w-full h-11 lg:h-8 px-2.5 rounded-lg lg:rounded border border-border bg-surface text-base lg:text-xs font-semibold"
+                        onValueChange={setRecAmount}
+                        className="w-full h-11 lg:h-8 px-2.5 rounded-lg lg:rounded border border-border bg-surface text-base lg:text-xs font-semibold text-right"
                       />
                     </div>
                   </div>

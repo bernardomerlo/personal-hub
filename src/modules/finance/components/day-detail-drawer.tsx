@@ -21,6 +21,11 @@ import { useCashflowStore } from "@/store/use-cashflow-store";
 import type { ComputedDayRow, DayLineItem } from "@/lib/cashflow-engine";
 import { formatBRL, formatFullDate } from "@/lib/format";
 import {
+  formatBankCurrencyFromNumber,
+  parseBankCurrencyInput,
+} from "@/lib/currency-input";
+import { BankCurrencyInput } from "./bank-currency-input";
+import {
   createRealTransactionAction,
   deleteTransactionAction,
   updateTransactionAction,
@@ -67,7 +72,7 @@ export function DayDetailDrawer({ dayRow, onClose }: DayDetailDrawerProps) {
 
   useEffect(() => {
     if (dayRow) {
-      setDailyInput(String(dayRow.dailyAmount).replace(".", ","));
+      setDailyInput(formatBankCurrencyFromNumber(dayRow.dailyAmount));
       setNewType(selectedColumnForDetail === "income" ? "income" : "expense_fixed");
       setNewAmountStr("");
       setNewDesc("");
@@ -75,17 +80,9 @@ export function DayDetailDrawer({ dayRow, onClose }: DayDetailDrawerProps) {
     }
   }, [dayRow, selectedColumnForDetail]);
 
-  const parsedDaily = (() => {
-    const cleaned = dailyInput.replace(/[^\d,.-]/g, "").replace(",", ".");
-    const val = parseFloat(cleaned);
-    return isNaN(val) || val < 0 ? 0 : val;
-  })();
+  const parsedDaily = parseBankCurrencyInput(dailyInput);
 
-  const parsedNewAmount = (() => {
-    const cleaned = newAmountStr.replace(/[^\d,.-]/g, "").replace(",", ".");
-    const val = parseFloat(cleaned);
-    return isNaN(val) || val < 0 ? 0 : val;
-  })();
+  const parsedNewAmount = parseBankCurrencyInput(newAmountStr);
 
   async function handleSaveDailyToDb(currentDay: ComputedDayRow, amountToSave: number) {
     setIsBusy(true);
@@ -93,7 +90,7 @@ export function DayDetailDrawer({ dayRow, onClose }: DayDetailDrawerProps) {
       await upsertDailyOverrideAction(currentDay.date, amountToSave);
       const fresh = await fetchInitialCashflowData();
       hydrateFromServer(fresh);
-      setDailyInput(String(amountToSave).replace(".", ","));
+      setDailyInput(formatBankCurrencyFromNumber(amountToSave));
       toast.success(`Diário atualizado: ${formatBRL(amountToSave)}`);
     } catch (err) {
       console.error(err);
@@ -109,7 +106,7 @@ export function DayDetailDrawer({ dayRow, onClose }: DayDetailDrawerProps) {
       await removeDailyOverrideAction(currentDay.date);
       const fresh = await fetchInitialCashflowData();
       hydrateFromServer(fresh);
-      setDailyInput(String(currentDay.dailyTarget).replace(".", ","));
+      setDailyInput(formatBankCurrencyFromNumber(currentDay.dailyTarget));
       toast.info("Meta padrão restaurada.");
     } catch (err) {
       console.error(err);
@@ -156,16 +153,15 @@ export function DayDetailDrawer({ dayRow, onClose }: DayDetailDrawerProps) {
   function startEditingItem(item: DayLineItem) {
     if (item.source !== "transaction") return;
     setEditingItemId(item.id);
-    setEditingItemAmount(String(item.amount).replace(".", ","));
+    setEditingItemAmount(formatBankCurrencyFromNumber(item.amount));
     setEditingItemDesc(
       item.title === "Saída" || item.title === "Entrada" ? "" : item.title
     );
   }
 
   async function handleSaveEditedItem(item: DayLineItem) {
-    const cleaned = editingItemAmount.replace(/[^\d,.-]/g, "").replace(",", ".");
-    const val = parseFloat(cleaned);
-    if (isNaN(val) || val <= 0) {
+    const val = parseBankCurrencyInput(editingItemAmount);
+    if (val <= 0) {
       toast.error("Valor inválido.");
       return;
     }
@@ -303,11 +299,9 @@ export function DayDetailDrawer({ dayRow, onClose }: DayDetailDrawerProps) {
                 </div>
 
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <input
-                    type="text"
-                    inputMode="decimal"
+                  <BankCurrencyInput
                     value={dailyInput}
-                    onChange={(e) => setDailyInput(e.target.value)}
+                    onValueChange={setDailyInput}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();
@@ -368,21 +362,17 @@ export function DayDetailDrawer({ dayRow, onClose }: DayDetailDrawerProps) {
                           {editingItemId === item.id ? (
                             <div className="space-y-2">
                               <div className="grid grid-cols-2 gap-1.5">
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
+                                <BankCurrencyInput
                                   autoFocus
                                   value={editingItemAmount}
-                                  onChange={(e) =>
-                                    setEditingItemAmount(e.target.value)
-                                  }
+                                  onValueChange={setEditingItemAmount}
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter") {
                                       e.preventDefault();
                                       handleSaveEditedItem(item);
                                     }
                                   }}
-                                  placeholder="Valor (R$)"
+                                  placeholder="0,00"
                                   className="w-full min-w-0 h-9 px-2.5 rounded-lg border border-brand bg-surface text-right text-sm font-bold"
                                 />
                                 <input
@@ -575,12 +565,10 @@ export function DayDetailDrawer({ dayRow, onClose }: DayDetailDrawerProps) {
                 </div>
 
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:items-center gap-1.5">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="Valor (R$)"
+                  <BankCurrencyInput
+                    placeholder="0,00"
                     value={newAmountStr}
-                    onChange={(e) => setNewAmountStr(e.target.value)}
+                    onValueChange={setNewAmountStr}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();

@@ -36,6 +36,11 @@ import type {
 } from "@/lib/cashflow-engine";
 import { CATEGORIES, formatBRL, formatShortDate } from "@/lib/format";
 import {
+  formatBankCurrencyFromNumber,
+  parseBankCurrencyInput,
+} from "@/lib/currency-input";
+import { BankCurrencyInput } from "./bank-currency-input";
+import {
   cleanMacroDroidPlaceholders,
   inferCategoryFromNotification,
 } from "@/lib/notification-parser";
@@ -208,7 +213,7 @@ export function NotificationsValidator({
       return {
         amountStr:
           notif.parsedAmount != null
-            ? String(notif.parsedAmount).replace(".", ",")
+            ? formatBankCurrencyFromNumber(notif.parsedAmount)
             : "",
         date: notif.eventDate || settings.referenceToday,
         description: defaultDesc,
@@ -287,9 +292,7 @@ export function NotificationsValidator({
   }
 
   function parseDraftAmount(amountStr: string): number {
-    const cleaned = amountStr.replace(/[^\d,.-]/g, "").replace(",", ".");
-    const val = Number.parseFloat(cleaned);
-    return Number.isFinite(val) && val > 0 ? Number(val.toFixed(2)) : 0;
+    return parseBankCurrencyInput(amountStr);
   }
 
   async function refreshCashflowAndNotifications() {
@@ -1133,12 +1136,10 @@ function SwipeableNotificationCard({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              <input
-                type="text"
-                inputMode="decimal"
+              <BankCurrencyInput
                 value={draft.amountStr}
-                onChange={(e) => onUpdateDraft({ amountStr: e.target.value })}
-                placeholder="Valor (R$)"
+                onValueChange={(val) => onUpdateDraft({ amountStr: val })}
+                placeholder="0,00"
                 className="w-full min-w-0 h-9 px-2.5 rounded-lg border border-border text-right text-xs font-bold text-content"
               />
               <input
